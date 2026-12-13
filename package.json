@@ -1,0 +1,14 @@
+{
+  "name": "reader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small, dependency-free web reader for EPUB books",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

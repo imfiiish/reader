@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Reader</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body data-theme="paper">
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-back" viewBox="0 0 24 24">
+          <path d="M15 5l-7 7 7 7" />
+        </symbol>
+        <symbol id="i-list" viewBox="0 0 24 24">
+          <path d="M8 6h12M8 12h12M8 18h12" />
+          <circle cx="4" cy="6" r="1" />
+          <circle cx="4" cy="12" r="1" />
+          <circle cx="4" cy="18" r="1" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16l4.5 4.5" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24">
+          <path d="M14.5 6l-6 6 6 6" />
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24">
+          <path d="M9.5 6l6 6-6 6" />
+        </symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24">
+          <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
+        </symbol>
+        <symbol id="i-collapse" viewBox="0 0 24 24">
+          <path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5" />
+        </symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24">
+          <path d="M20 11a8 8 0 10-2.3 5.6M20 4v7h-7" />
+        </symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M4 5.5A2.5 2.5 0 016.5 3H19v15H6.5A2.5 2.5 0 004 20.5z" />
+          <path d="M4 20.5A2.5 2.5 0 016.5 18H19v3H6.5A2.5 2.5 0 014 20.5z" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="M4 12.5l5 5L20 6.5" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div id="library-view" class="view library-view">
+      <header class="topbar">
+        <a class="brand" href="#/" aria-label="Reader home">
+          <span class="brand-mark"><svg><use href="#i-book" /></svg></span>
+          <span class="brand-name">Reader</span>
+        </a>
+        <div class="topbar-actions">
+          <label class="search">
+            <svg class="search-icon"><use href="#i-search" /></svg>
+            <input id="search" type="search" placeholder="Search title or author" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="sort">
+            <span class="sr-only">Sort books</span>
+            <select id="sort">
+              <option value="recent">Recently read</option>
+              <option value="title">Title A–Z</option>
+              <option value="author">Author A–Z</option>
+            </select>
+          </label>
+          <button class="icon-btn" id="theme-toggle" title="Switch theme" aria-label="Switch theme">
+            <svg id="theme-icon"><use href="#i-moon" /></svg>
+          </button>
+          <button class="icon-btn" id="refresh" title="Rescan library" aria-label="Rescan library">
+            <svg><use href="#i-refresh" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="library">
+        <section class="continue" id="continue-card" hidden tabindex="0" role="button" aria-label="Continue reading">
+          <div class="continue-cover" id="continue-cover"></div>
+          <div class="continue-body">
+            <span class="eyebrow">Continue reading</span>
+            <h2 id="continue-title"></h2>
+            <p id="continue-meta" class="muted"></p>
+            <div class="continue-progress">
+              <div class="bar"><i id="continue-bar"></i></div>
+              <span id="continue-percent"></span>
+            </div>
+          </div>
+          <span class="btn primary continue-btn">Continue</span>
+        </section>
+
+        <div class="shelf-head">
+          <h2 id="shelf-title">Library</h2>
+          <span class="count muted" id="book-count"></span>
+        </div>
+
+        <div id="grid" class="grid" role="list"></div>
+        <div id="empty" class="empty" hidden>
+          <p class="empty-title">Nothing on this shelf</p>
+          <p class="muted">Try a different search.</p>
+        </div>
+        <div id="lib-loading" class="empty">
+          <div class="spinner"></div>
+          <p class="muted">Opening the library…</p>
+        </div>
+      </main>
+
+      <footer class="lib-footer">
+        <span>Local EPUB library</span>
+        <span class="dot">·</span>
+        <span id="footer-count"></span>
+        <span class="dot">·</span>
+        <span>EPUB, kept local</span>
+      </footer>
+    </div>
+
+    <div id="reader-view" class="view reader-view" hidden>
+      <header class="reader-bar">
+        <button class="icon-btn" id="back" title="Back to library (Esc)" aria-label="Back to library">
+          <svg><use href="#i-back" /></svg>
+        </button>
+        <div class="title-block">
+          <span class="book-title-sm" id="r-book-title"></span>
+          <h1 class="chapter-title" id="r-chapter-title">—</h1>
+        </div>
+        <div class="reader-actions">
+          <button class="icon-btn" id="toc-toggle" title="Contents (T)" aria-label="Contents" aria-expanded="false">
+            <svg><use href="#i-list" /></svg>
+          </button>
+          <button class="icon-btn" id="theme-cycle" title="Switch theme" aria-label="Switch theme">
+            <svg><use href="#i-moon" /></svg>
+          </button>
+          <button class="text-btn" id="settings-toggle" title="Reading settings (A)" aria-label="Reading settings" aria-expanded="false">Aa</button>
+          <button class="icon-btn" id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">
+            <svg><use href="#i-expand" /></svg>
+          </button>
+        </div>
+        <div class="read-progress" aria-hidden="true"><i id="r-progress"></i></div>
+      </header>
+
+      <main class="stage" id="stage">
+        <iframe id="content" title="Book content" sandbox="allow-same-origin"></iframe>
+        <div class="stage-loading" id="stage-loading" hidden>
+          <div class="spinner"></div>
+          <p id="loading-text">Opening chapter…</p>
+          <button class="btn" id="loading-retry" hidden>Try again</button>
+        </div>
+      </main>
+
+      <footer class="reader-foot">
+        <button class="nav-btn prev" id="prev" aria-label="Previous page">
+          <svg><use href="#i-chevron-left" /></svg>
+          <span>Prev</span>
+        </button>
+        <div class="foot-center">
+          <span id="r-position">—</span>
+          <div class="foot-bar" aria-hidden="true"><i id="foot-progress"></i></div>
+        </div>
+        <button class="nav-btn next" id="next" aria-label="Next page">
+          <span>Next</span>
+          <svg><use href="#i-chevron-right" /></svg>
+        </button>
+      </footer>
+
+      <div class="scrim" id="scrim"></div>
+
+      <aside class="drawer toc-drawer" id="toc-drawer" aria-label="Table of contents" aria-hidden="true">
+        <div class="drawer-head">
+          <div>
+            <h2>Contents</h2>
+            <span class="muted" id="toc-count"></span>
+          </div>
+          <button class="icon-btn" id="toc-close" aria-label="Close contents">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <label class="search drawer-search">
+          <svg class="search-icon"><use href="#i-search" /></svg>
+          <input id="toc-filter" type="search" placeholder="Filter chapters" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="toc-list" id="toc-list" role="list"></div>
+      </aside>
+
+      <aside class="drawer settings-drawer" id="settings-drawer" aria-label="Reading settings" aria-hidden="true">
+        <div class="drawer-head">
+          <div>
+            <h2>Reading</h2>
+            <span class="muted">Make it yours</span>
+          </div>
+          <button class="icon-btn" id="settings-close" aria-label="Close settings">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+
+        <div class="settings-scroll">
+          <section class="setting">
+            <span class="setting-label">Theme</span>
+            <div class="themes" id="theme-options">
+              <button class="swatch" data-theme="paper"><span class="chip chip-paper"></span>Paper</button>
+              <button class="swatch" data-theme="sepia"><span class="chip chip-sepia"></span>Sepia</button>
+              <button class="swatch" data-theme="gray"><span class="chip chip-gray"></span>Gray</button>
+              <button class="swatch" data-theme="night"><span class="chip chip-night"></span>Night</button>
+            </div>
+          </section>
+
+          <section class="setting">
+            <span class="setting-label">Layout</span>
+            <div class="segmented" id="mode-options">
+              <button data-mode="paged">Paged</button>
+              <button data-mode="scroll">Scroll</button>
+            </div>
+          </section>
+
+          <section class="setting">
+            <span class="setting-label">Typeface</span>
+            <div class="segmented" id="font-options">
+              <button data-font="serif" class="font-serif">Serif</button>
+              <button data-font="sans" class="font-sans">Sans</button>
+              <button data-font="book">Book</button>
+            </div>
+          </section>
+
+          <section class="setting row">
+            <span class="setting-label">Text size</span>
+            <div class="stepper">
+              <button data-step="size" data-dir="-1" aria-label="Smaller text">−</button>
+              <span id="size-value">19</span>
+              <button data-step="size" data-dir="1" aria-label="Larger text">+</button>
+            </div>
+          </section>
+
+          <section class="setting row">
+            <span class="setting-label">Line spacing</span>
+            <div class="stepper">
+              <button data-step="lineHeight" data-dir="-1" aria-label="Tighter lines">−</button>
+              <span id="line-value">1.7</span>
+              <button data-step="lineHeight" data-dir="1" aria-label="Looser lines">+</button>
+            </div>
+          </section>
+
+          <section class="setting">
+            <span class="setting-label">Text width</span>
+            <div class="segmented small" id="width-options">
+              <button data-width="narrow">Narrow</button>
+              <button data-width="medium">Medium</button>
+              <button data-width="wide">Wide</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="drawer-foot">
+          <button class="link-btn" id="reset-settings">Reset defaults</button>
+          <button class="link-btn" id="shortcuts">Keyboard shortcuts</button>
+        </div>
+      </aside>
+
+      <div class="modal" id="help-modal" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+          <div class="modal-head">
+            <h2>Keyboard shortcuts</h2>
+            <button class="icon-btn" id="help-close" aria-label="Close">
+              <svg><use href="#i-close" /></svg>
+            </button>
+          </div>
+          <dl class="shortcuts">
+            <div><dt><kbd>←</kbd> <kbd>→</kbd> / <kbd>Space</kbd></dt><dd>Turn the page</dd></div>
+            <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next chapter</dd></div>
+            <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Scroll (scroll mode)</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>Contents</dd></div>
+            <div><dt><kbd>A</kbd></dt><dd>Reading settings</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>Fullscreen</dd></div>
+            <div><dt><kbd>?</kbd></dt><dd>This help</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Close panels / back to library</dd></div>
+          </dl>
+          <p class="muted small">In paged mode you can also tap the left or right edge of the page, or swipe.</p>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+books/
+node_modules/
+.cache/
+.playwright/
+*.log
