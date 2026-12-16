@@ -25,6 +25,10 @@ Open the URL, pick a book, read.
   footnotes/anchors, previous/next chapter and a position indicator.
 - **Progress** — stored in the browser and on the server, so reopening a book
   (or another browser) returns to the same place.
+- **Selection translation** — select a word or passage in an English book to
+  see a Simplified Chinese translation in a small popup. Powered locally by the
+  bundled Hy-MT2 1.8B OpenVINO INT4 model (no network calls). Can be turned off
+  in Reading settings.
 
 No accounts, no cloud, no build step, no npm dependencies. The only external
 program it needs is `unzip`.
@@ -33,6 +37,9 @@ program it needs is `unzip`.
 
 - Node.js 18 or newer
 - `unzip` available on `PATH` (preinstalled on most Linux/macOS systems)
+- For selection translation: Python with `openvino_genai` available. By default
+  the reader looks for `./.venv-openvino/bin/python`, then
+  `../llm/.venv-openvino/bin/python`, then `python3`.
 
 ## Books
 
@@ -56,7 +63,10 @@ skipped and reported in the server log.
 | `PORT`         | `4173`         | HTTP port                                            |
 | `HOST`         | `127.0.0.1`    | Bind address (`0.0.0.0` to read from other devices)  |
 | `BOOKS_DIR`    | `./books`      | Where EPUB files live                                |
-| `READER_CACHE` | `./.cache`     | Book extraction, cover and progress cache            |
+| `READER_CACHE` | `./.cache`     | Book extraction, cover, progress and translation cache |
+| `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai`             |
+| `TRANSLATE_MODEL` | `./models/Hy-MT2-1.8B-ov-int4` | OpenVINO translation model directory |
+| `TRANSLATE_DEVICE` | `GPU`     | OpenVINO device for translation (`GPU`, `CPU`, ...)  |
 
 For example, to read from a tablet on the same network:
 
@@ -78,6 +88,10 @@ HOST=0.0.0.0 npm start
   a chapter plus a ratio, and overall progress is weighted by chapter size.
 - EPUB JavaScript is blocked by the iframe’s sandbox. Book CSS and images are
   allowed.
+- Selection translation is handled by `POST /api/translate`. On the first
+  request the server lazily starts `lib/translate_worker.py` as a long-lived
+  child process, which loads the OpenVINO model once and reuses it. Results are
+  cached in `.cache/translations.json`.
 
 Progress lives in `.cache/progress.json` (server) and `localStorage` (browser);
 the newest of the two wins. Remove `.cache/` to start with a clean slate.
@@ -103,10 +117,13 @@ the newest of the two wins. Remove `.cache/` to start with a clean slate.
 server.js            HTTP server, library scan, EPUB API, static assets
 lib/xml.js           tiny XML parser
 lib/epub.js          EPUB archive reader (container, OPF, NCX, nav, cover)
+lib/translate.js     Node side of the translation worker + result cache
+lib/translate_worker.py  OpenVINO GenAI translation process (Hy-MT2)
 public/index.html    app shell
 public/app.js        library, router, iframe reader, pagination, settings
 public/style.css     themes and responsive layout
 public/favicon.svg
 books/               your EPUB files
-.cache/              generated (ignored): extracted books, covers, progress
+models/              generated (ignored): Hy-MT2 OpenVINO model files
+.cache/              generated (ignored): extracted books, covers, progress, translations
 ```

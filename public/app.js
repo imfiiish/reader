@@ -16,6 +16,7 @@ const DEFAULTS = {
   size: 19,
   lineHeight: 1.7,
   width: 'medium',
+  translate: true,
 };
 
 const WIDTHS = { narrow: 520, medium: 640, wide: 780 };
@@ -162,6 +163,7 @@ const els = {
   modeOptions: $('mode-options'),
   fontOptions: $('font-options'),
   widthOptions: $('width-options'),
+  translateOptions: $('translate-options'),
   sizeValue: $('size-value'),
   lineValue: $('line-value'),
   resetSettings: $('reset-settings'),
@@ -170,6 +172,10 @@ const els = {
   helpModal: $('help-modal'),
   helpClose: $('help-close'),
   toast: $('toast'),
+  translatePop: $('translate-pop'),
+  translateSource: $('translate-source'),
+  translateResult: $('translate-result'),
+  translateClose: $('translate-close'),
 };
 
 /* ------------------------------------------------------------------ */
@@ -205,6 +211,9 @@ const state = {
   toastTimer: 0,
   lastFocusId: null,
   retry: null,
+  translateSeq: 0,
+  translateTimer: 0,
+  translateCache: new Map(),
 };
 
 function loadSettings() {
@@ -219,6 +228,7 @@ function loadSettings() {
   if (!WIDTHS[settings.width]) settings.width = DEFAULTS.width;
   settings.size = clamp(Math.round(Number(settings.size) || DEFAULTS.size), 14, 30);
   settings.lineHeight = clamp(Math.round((Number(settings.lineHeight) || DEFAULTS.lineHeight) * 10) / 10, 1.3, 2.4);
+  if (typeof settings.translate !== 'boolean') settings.translate = DEFAULTS.translate;
   return settings;
 }
 
@@ -249,6 +259,9 @@ function syncSettingsUI() {
   for (const button of els.widthOptions.querySelectorAll('[data-width]')) {
     button.classList.toggle('active', button.dataset.width === s.width);
   }
+  for (const button of els.translateOptions.querySelectorAll('[data-translate]')) {
+    button.classList.toggle('active', (button.dataset.translate === 'on') === Boolean(s.translate));
+  }
   els.sizeValue.textContent = String(s.size);
   els.lineValue.textContent = s.lineHeight.toFixed(1);
 }
@@ -268,6 +281,7 @@ function cycleTheme() {
 }
 
 function updateSetting(key, value) {
+  if (key === 'translate' && !value) closeTranslatePop();
   state.settings[key] = value;
   saveJSON(SETTINGS_KEY, state.settings);
   applyTheme();
@@ -493,6 +507,7 @@ async function openBook(id) {
   state.chapterTitle = '';
   closeDrawers();
   closeHelp();
+  closeTranslatePop();
   els.libraryView.hidden = true;
   els.readerView.hidden = false;
   document.body.classList.add('reading');
@@ -589,6 +604,7 @@ function closeReader() {
   state.loadedChapter = -1;
   closeDrawers();
   closeHelp();
+  closeTranslatePop();
   clearTimeout(state.saveTimer);
   clearTimeout(state.reflowTimer);
   clearTimeout(state.toastTimer);
@@ -667,6 +683,7 @@ async function openChapter(index, position = {}) {
   const book = state.book;
   if (!book) return;
   const spineIndex = clamp(index, 0, book.spine.length - 1);
+  closeTranslatePop();
   if (state.doc) flushSave();
 
   // Jumping inside the chapter that is already displayed: no reload needed.
@@ -967,6 +984,7 @@ function setPage(page) {
   const m = state.metrics;
   if (!doc || !m) return;
   const target = clamp(page, 0, state.pages - 1);
+  closeTranslatePop();
   state.page = target;
   const x = target * m.W;
   try {
@@ -1345,6 +1363,13 @@ function bindContent(doc) {
   doc.addEventListener('wheel', onContentWheel, { passive: false });
   doc.addEventListener('touchstart', onTouchStart, { passive: true });
   doc.addEventListener('touchend', onTouchEnd, { passive: true });
+  doc.addEventListener('mouseup', onContentMouseUp);
+  doc.addEventListener('keyup', onContentKeyUp);
+  const selectionChanged = debounce(() => {
+    if (doc === state.doc) handleSelectionTranslate();
+  }, 180);
+  doc.addEventListener('selectionchange', selectionChanged);
+  doc.addEventListener('touchend', selectionChanged, { passive: true });
   doc.defaultView.addEventListener('scroll', onContentScroll, { passive: true });
   for (const img of doc.images) {
     if (!img.complete) {
@@ -1367,10 +1392,12 @@ const onLateImage = debounce(() => {
 function onContentClick(event) {
   const link = event.target.closest?.('a[href]');
   if (link) {
+    closeTranslatePop();
     event.preventDefault();
     handleContentLink(link.getAttribute('href'));
     return;
   }
+  if (!docSelectionNonEmpty()) closeTranslatePop();
   if (state.settings.mode !== 'paged' || !state.metrics) return;
   try {
     if (docSelectionNonEmpty()) return;
@@ -1484,6 +1511,7 @@ function onContentScroll() {
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
     if (!state.doc || state.layouting) return;
+    if (!els.translatePop.hidden) closeTranslatePop();
     if (state.settings.mode === 'paged' && state.metrics) {
       const scroller = scrollElement();
       const page = Math.round((scroller?.scrollLeft || 0) / state.metrics.W);
@@ -1497,6 +1525,153 @@ function onContentScroll() {
       scheduleSave();
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Selection translation (English books)                               */
+/* ------------------------------------------------------------------ */
+
+const MAX_TRANSLATE_CHARS = 1500;
+
+function isEnglishLanguage(language) {
+  const lang = String(language || '').trim().toLowerCase();
+  return lang === 'en' || lang.startsWith('en-') || lang === 'eng' || lang === 'english';
+}
+
+function looksEnglish(text) {
+  const sample = String(text || '').slice(0, 4000);
+  const latin = (sample.match(/[A-Za-z]/g) || []).length;
+  const cjk = (sample.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+  return latin >= 80 && latin > cjk * 4;
+}
+
+function translationAllowed() {
+  if (!state.settings.translate || !state.book || !state.doc) return false;
+  const language = String(state.book.language || '').trim().toLowerCase();
+  if (language && !['und', 'unknown', 'zxx'].includes(language)) return isEnglishLanguage(language);
+  // Some EPUBs omit the language (or mark it "und"); fall back to the text itself.
+  return looksEnglish(state.doc.body?.textContent || '');
+}
+
+function closeTranslatePop() {
+  clearTimeout(state.translateTimer);
+  state.translateSeq += 1;
+  if (els.translatePop) {
+    els.translatePop.hidden = true;
+    els.translatePop.style.left = '';
+    els.translatePop.style.top = '';
+  }
+}
+
+function positionTranslatePop(rect) {
+  const pop = els.translatePop;
+  pop.hidden = false;
+  const frameRect = els.content.getBoundingClientRect();
+  const width = pop.offsetWidth;
+  const height = pop.offsetHeight;
+  const left = frameRect.left + rect.left;
+  const right = frameRect.left + rect.right;
+  const top = frameRect.top + rect.top;
+  const bottom = frameRect.top + rect.bottom;
+
+  let x = left + (right - left) / 2 - width / 2;
+  x = clamp(x, 8, Math.max(8, window.innerWidth - width - 8));
+  let y = bottom + 10;
+  if (y + height > window.innerHeight - 8 && top - height - 10 >= 8) {
+    y = top - height - 10;
+  }
+  y = clamp(y, 8, Math.max(8, window.innerHeight - height - 8));
+  pop.style.left = `${Math.round(x)}px`;
+  pop.style.top = `${Math.round(y)}px`;
+}
+
+function showTranslation(text, rect) {
+  const seq = ++state.translateSeq;
+  els.translateSource.textContent = text;
+  els.translateResult.textContent = 'Translating…';
+  els.translateResult.className = 'translate-result loading';
+  positionTranslatePop(rect);
+
+  const cached = state.translateCache.get(text);
+  if (cached) {
+    els.translateResult.textContent = cached;
+    els.translateResult.className = 'translate-result';
+    return;
+  }
+
+  state.translateTimer = setTimeout(async () => {
+    try {
+      const response = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (seq !== state.translateSeq) return;
+      if (!response.ok) throw new Error(payload.error || `Translation failed (${response.status})`);
+      const translation = payload.translation || '';
+      if (state.translateCache.size > 300) {
+        state.translateCache.delete(state.translateCache.keys().next().value);
+      }
+      state.translateCache.set(text, translation);
+      els.translateResult.textContent = translation || 'No translation returned.';
+      els.translateResult.className = 'translate-result';
+    } catch (error) {
+      if (seq !== state.translateSeq) return;
+      els.translateResult.textContent = error.message || 'Translation failed.';
+      els.translateResult.className = 'translate-result error';
+      positionTranslatePop(rect);
+    }
+  }, 80);
+}
+
+function handleSelectionTranslate() {
+  if (!translationAllowed()) {
+    if (!els.translatePop.hidden) closeTranslatePop();
+    return;
+  }
+  const selection = state.doc?.getSelection?.();
+  if (!selection || !selection.rangeCount) {
+    if (!els.translatePop.hidden) closeTranslatePop();
+    return;
+  }
+  const text = selection
+    .toString()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) {
+    if (!els.translatePop.hidden) closeTranslatePop();
+    return;
+  }
+  if (text.length > MAX_TRANSLATE_CHARS) {
+    closeTranslatePop();
+    toast(`Selection is too long to translate (max ${MAX_TRANSLATE_CHARS} characters).`);
+    return;
+  }
+  let rect;
+  try {
+    rect = selection.getRangeAt(0).getBoundingClientRect();
+  } catch {
+    rect = null;
+  }
+  if (!rect || (!rect.width && !rect.height)) {
+    rect = { left: 12, right: 220, top: 80, bottom: 104 };
+  }
+  showTranslation(text, rect);
+}
+
+function onContentMouseUp() {
+  if (!state.doc) return;
+  setTimeout(() => {
+    if (state.doc) handleSelectionTranslate();
+  }, 0);
+}
+
+function onContentKeyUp(event) {
+  if (!state.doc) return;
+  if (event.shiftKey || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+    handleSelectionTranslate();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1566,6 +1741,10 @@ function handleKey(event) {
   if (key === 'Escape') {
     if (!els.helpModal.hidden) {
       closeHelp();
+      return true;
+    }
+    if (!els.translatePop.hidden) {
+      closeTranslatePop();
       return true;
     }
     if (state.drawer) {
@@ -1751,6 +1930,12 @@ function bindUI() {
     const button = event.target.closest('[data-width]');
     if (button) updateSetting('width', button.dataset.width);
   });
+  els.translateOptions.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-translate]');
+    if (button) updateSetting('translate', button.dataset.translate === 'on');
+  });
+  els.translateClose.addEventListener('click', closeTranslatePop);
+  els.translatePop.addEventListener('pointerdown', (event) => event.stopPropagation());
   els.settingsDrawer.addEventListener('click', (event) => {
     const button = event.target.closest('[data-step]');
     if (!button) return;

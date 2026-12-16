@@ -251,6 +251,14 @@
             </div>
           </section>
 
+          <section class="setting row">
+            <span class="setting-label">Selection translation</span>
+            <div class="segmented small" id="translate-options">
+              <button data-translate="on">On</button>
+              <button data-translate="off">Off</button>
+            </div>
+          </section>
+
           <section class="setting">
             <span class="setting-label">Text width</span>
             <div class="segmented small" id="width-options">
@@ -287,6 +295,16 @@
           </dl>
           <p class="muted small">In paged mode you can also tap the left or right edge of the page, or swipe.</p>
         </div>
+      </div>
+
+      <div class="translate-pop" id="translate-pop" hidden role="dialog" aria-label="Translation">
+        <div class="translate-head">
+          <span class="translate-source" id="translate-source"></span>
+          <button class="translate-close" id="translate-close" aria-label="Close translation">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <div class="translate-result" id="translate-result"></div>
       </div>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>

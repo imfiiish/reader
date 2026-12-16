@@ -6,6 +6,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { parseEpub, listZip, readZipEntry, extractZip } = require('./lib/epub');
+const { createTranslator, MAX_TEXT_LENGTH } = require('./lib/translate');
 
 const ROOT = __dirname;
 const BOOKS_DIR = process.env.BOOKS_DIR ? path.resolve(process.env.BOOKS_DIR) : path.join(ROOT, 'books');
@@ -18,6 +19,8 @@ const PROGRESS_FILE = path.join(CACHE_DIR, 'progress.json');
 const LIBRARY_CACHE_VERSION = 3;
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '127.0.0.1';
+
+const translator = createTranslator({ root: ROOT, cacheDir: CACHE_DIR, env: process.env });
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -602,6 +605,37 @@ async function handle(req, res) {
       return;
     }
     json(res, 405, { error: 'Method not allowed' });
+    return;
+  }
+
+  if (pathname === '/api/translate') {
+    if (req.method !== 'POST') {
+      json(res, 405, { error: 'Method not allowed' });
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse((await readBody(req, 32 * 1024)) || '{}');
+    } catch {
+      json(res, 400, { error: 'Invalid JSON' });
+      return;
+    }
+    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    if (!text) {
+      json(res, 400, { error: 'No text to translate' });
+      return;
+    }
+    if (text.length > MAX_TEXT_LENGTH) {
+      json(res, 400, { error: `Text is too long (max ${MAX_TEXT_LENGTH} characters)` });
+      return;
+    }
+    try {
+      const result = await translator.translate(text);
+      json(res, 200, result);
+    } catch (error) {
+      console.error('[reader] translate:', error.message);
+      json(res, 502, { error: error.message || 'Translation failed' });
+    }
     return;
   }
 
