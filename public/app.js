@@ -173,9 +173,7 @@ const els = {
   helpClose: $('help-close'),
   toast: $('toast'),
   translatePop: $('translate-pop'),
-  translateSource: $('translate-source'),
   translateResult: $('translate-result'),
-  translateClose: $('translate-close'),
 };
 
 /* ------------------------------------------------------------------ */
@@ -1587,8 +1585,7 @@ function positionTranslatePop(rect) {
 
 function showTranslation(text, rect) {
   const seq = ++state.translateSeq;
-  els.translateSource.textContent = text;
-  els.translateResult.textContent = 'Translating…';
+  els.translateResult.textContent = '翻译中…';
   els.translateResult.className = 'translate-result loading';
   positionTranslatePop(rect);
 
@@ -1614,11 +1611,12 @@ function showTranslation(text, rect) {
         state.translateCache.delete(state.translateCache.keys().next().value);
       }
       state.translateCache.set(text, translation);
-      els.translateResult.textContent = translation || 'No translation returned.';
+      els.translateResult.textContent = translation || '未返回译文。';
       els.translateResult.className = 'translate-result';
-    } catch (error) {
+      positionTranslatePop(rect);
+    } catch {
       if (seq !== state.translateSeq) return;
-      els.translateResult.textContent = error.message || 'Translation failed.';
+      els.translateResult.textContent = '翻译失败，请重试。';
       els.translateResult.className = 'translate-result error';
       positionTranslatePop(rect);
     }
@@ -1934,7 +1932,6 @@ function bindUI() {
     const button = event.target.closest('[data-translate]');
     if (button) updateSetting('translate', button.dataset.translate === 'on');
   });
-  els.translateClose.addEventListener('click', closeTranslatePop);
   els.translatePop.addEventListener('pointerdown', (event) => event.stopPropagation());
   els.settingsDrawer.addEventListener('click', (event) => {
     const button = event.target.closest('[data-step]');

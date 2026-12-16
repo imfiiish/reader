@@ -1569,10 +1569,11 @@ kbd {
 .translate-pop {
   position: fixed;
   z-index: 65;
-  width: min(360px, calc(100vw - 16px));
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
   max-height: min(320px, calc(100vh - 24px));
   overflow-y: auto;
-  padding: 10px 12px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -1581,51 +1582,10 @@ kbd {
   animation: pop-in 0.16s var(--ease);
 }
 
-.translate-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-
-.translate-source {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.translate-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  color: var(--muted);
-  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
-}
-
-.translate-close:hover {
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-.translate-close svg {
-  width: 14px;
-  height: 14px;
-}
-
 .translate-result {
   font-family: var(--serif-font);
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 17px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
