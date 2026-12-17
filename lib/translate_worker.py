@@ -9,8 +9,8 @@ Protocol: one JSON object per line on stdin, one JSON object per line on stdout.
   error:    {"id": 1, "error": "..."}
 
 The model is loaded once, lazily when the server needs its first translation.
-When context is provided, the whole sentence is translated and the selected
-term is wrapped in <strong>...</strong> tags for emphasis.
+When context is provided, the sentence is used as context but only the
+selected word or short phrase is translated, keeping responses fast.
 """
 
 import json
@@ -52,65 +52,160 @@ def load_pipeline():
     raise last_error or RuntimeError("No OpenVINO device available")
 
 
-def find_term_match(context, term, offset=None):
-    matches = list(re.finditer(re.escape(term), context, flags=re.IGNORECASE))
-    if not matches:
-        return None
-    if offset is not None:
-        for match in matches:
-            if match.start() == offset:
-                return match
-        return min(matches, key=lambda match: abs(match.start() - offset))
-    return matches[0]
+FUNCTION_WORDS = {
+    # articles / determiners
+    "a": "一个",
+    "an": "一个",
+    "the": "这个",
+    "this": "这个",
+    "that": "那个",
+    "these": "这些",
+    "those": "那些",
+    "some": "一些",
+    "any": "任何",
+    "all": "全部",
+    "each": "每个",
+    "both": "两者都",
+    "no": "不",
+    # pronouns
+    "i": "我",
+    "me": "我",
+    "my": "我的",
+    "mine": "我的",
+    "you": "你",
+    "your": "你的",
+    "yours": "你的",
+    "he": "他",
+    "him": "他",
+    "his": "他的",
+    "she": "她",
+    "her": "她的",
+    "hers": "她的",
+    "it": "它",
+    "its": "它的",
+    "we": "我们",
+    "us": "我们",
+    "our": "我们的",
+    "they": "他们",
+    "them": "他们",
+    "their": "他们的",
+    "who": "谁",
+    "whom": "谁",
+    "whose": "谁的",
+    "what": "什么",
+    "which": "哪个",
+    "when": "当……时",
+    "where": "哪里",
+    "why": "为什么",
+    "how": "怎么",
+    "there": "那里",
+    "here": "这里",
+    # prepositions / conjunctions / particles
+    "of": "的",
+    "to": "去；到",
+    "in": "在",
+    "on": "在",
+    "at": "在",
+    "for": "为了",
+    "with": "和",
+    "from": "从",
+    "by": "通过",
+    "about": "关于",
+    "as": "作为",
+    "than": "比",
+    "and": "和",
+    "or": "或",
+    "but": "但是",
+    "if": "如果",
+    "then": "然后",
+    "because": "因为",
+    "while": "当……时",
+    "so": "所以",
+    "also": "也",
+    "too": "太",
+    "very": "非常",
+    "not": "不",
+    "never": "从不",
+    "more": "更多",
+    "most": "最",
+    "less": "更少",
+    # auxiliaries / modals
+    "am": "是",
+    "is": "是",
+    "are": "是",
+    "was": "是",
+    "were": "是",
+    "be": "是",
+    "been": "是",
+    "being": "存在",
+    "have": "有",
+    "has": "有",
+    "had": "有",
+    "do": "做",
+    "does": "做",
+    "did": "做",
+    "can": "能",
+    "could": "能",
+    "will": "将",
+    "would": "会",
+    "shall": "将",
+    "should": "应该",
+    "may": "可能",
+    "might": "可能",
+    "must": "必须",
+    "cannot": "不能",
+    "can't": "不能",
+    "couldn't": "不能",
+    "won't": "不会",
+    "wouldn't": "不会",
+    "shouldn't": "不应该",
+    "mustn't": "不应该",
+    "don't": "不",
+    "doesn't": "不",
+    "didn't": "不",
+    "isn't": "不是",
+    "aren't": "不是",
+    "wasn't": "不是",
+    "weren't": "不是",
+    "haven't": "没有",
+    "hasn't": "没有",
+    "hadn't": "没有",
+    "it's": "它是",
+    "that's": "那是",
+    "there's": "有",
+    "he's": "他是",
+    "she's": "她是",
+    "they're": "他们是",
+    "we're": "我们是",
+    "you're": "你是",
+    "i'm": "我是",
+}
 
 
-def mark_term(context, term, offset=None):
-    match = find_term_match(context, term, offset)
-    if not match:
-        return None
-    start, end = match.span()
-    return f"{context[:start]}<strong>{context[start:end]}</strong>{context[end:]}"
+def normalize_word_key(text):
+    return text.strip().lower().replace("\u2019", "'").replace("\u2018", "'")
 
 
-def normalize_strong(text):
-    text = re.sub(r"<\s*strong\s*>", "<strong>", text, flags=re.IGNORECASE)
-    text = re.sub(r"<\s*/\s*strong\s*>", "</strong>", text, flags=re.IGNORECASE)
-    # Repair a missing '>' such as "<strong刺破</strong>".
-    text = re.sub(
-        r"<strong\s*([^<>]*)</strong>",
-        lambda match: f"<strong>{match.group(1)}</strong>",
-        text,
-        flags=re.IGNORECASE,
-    )
-    return text.strip()
+def is_bad_word_result(text):
+    if not text:
+        return True
+    if len(text) > 16:
+        return True
+    if any(mark in text for mark in ("\n", "。", "，", ",", "；", ";", "：", ":", "语境", "词义", "句子", "翻译")):
+        return True
+    if re.search(r"[A-Za-z]{3,}", text):
+        return True
+    return False
 
 
-def longest_common_substring(a, b):
-    if not a or not b:
-        return ""
-    best_len = 0
-    best_end = 0
-    prev = [0] * (len(b) + 1)
-    for i in range(1, len(a) + 1):
-        curr = [0] * (len(b) + 1)
-        for j in range(1, len(b) + 1):
-            if a[i - 1] == b[j - 1]:
-                value = prev[j - 1] + 1
-                curr[j] = value
-                if value > best_len:
-                    best_len = value
-                    best_end = i
-        prev = curr
-    return a[best_end - best_len : best_end]
-
-
-def generate_text(pipeline, tokenizer, prompt_text):
+def generate_messages(pipeline, tokenizer, messages, max_new_tokens, prefill=""):
     import openvino_genai as ovg
 
-    messages = [{"role": "user", "content": prompt_text}]
     prompt = tokenizer.apply_chat_template(messages, add_generation_prompt=True)
+    if prefill:
+        prompt += prefill
     cfg = ovg.GenerationConfig()
-    cfg.max_new_tokens = MAX_NEW_TOKENS
+    cfg.max_new_tokens = max_new_tokens
     cfg.do_sample = False
     result = pipeline.generate(prompt, generation_config=cfg)
     if hasattr(result, "texts"):
@@ -120,46 +215,42 @@ def generate_text(pipeline, tokenizer, prompt_text):
 
 def translate(pipeline, tokenizer, text, context, offset):
     if context and context.lower() != text.lower():
-        marked = mark_term(context, text, offset)
-        if marked:
-            prompt_text = (
-                "把下面的英文翻译成简体中文，只输出译文，不要任何解释，"
-                f"保持 <strong> 和 </strong> 标签原样：\n\n{marked}"
-            )
-        else:
-            prompt_text = f"把下面的英文翻译成简体中文，只输出译文，不要任何解释：\n\n{context}"
-        translation = normalize_strong(generate_text(pipeline, tokenizer, prompt_text))
+        key = normalize_word_key(text)
+        if key in FUNCTION_WORDS:
+            return FUNCTION_WORDS[key]
 
-        if marked and "<strong>" not in translation:
-            # The model occasionally drops the tag. Fall back to locating a
-            # translation of the selected word inside the translated sentence.
-            plain = re.sub(r"</?strong[^>]*>", "", translation)
-            word = generate_text(
-                pipeline,
-                tokenizer,
-                f"把下面的英文翻译成简体中文，只输出译文，不要任何解释：\n\n{text}",
-            ).strip()
-            candidate = ""
-            if word and word in plain:
-                candidate = word
-            elif word:
-                common = longest_common_substring(word, plain)
-                if len(common) >= 2:
-                    candidate = common
-            if candidate:
-                index = plain.find(candidate)
-                if index != -1:
-                    translation = (
-                        f"{plain[:index]}<strong>{candidate}</strong>{plain[index + len(candidate):]}"
-                    )
-                else:
-                    translation = plain
-            else:
-                translation = plain
-        return translation.strip()
+        # Use the sentence/clause as context, but force a short Chinese gloss
+        # via assistant prefill and guard against sentence leaks.
+        messages = [
+            {
+                "role": "system",
+                "content": "你是一个英汉词典，根据语境只输出英文词语对应的中文词义，不要翻译整个句子。",
+            },
+            {"role": "user", "content": f"语境：{context}\n词语：{text}"},
+        ]
+        translation = generate_messages(pipeline, tokenizer, messages, 40, "中文词义：").strip()
+        if not is_bad_word_result(translation):
+            return translation
 
-    prompt_text = f"把下面的英文翻译成简体中文，只输出译文，不要任何解释：\n\n{text}"
-    return generate_text(pipeline, tokenizer, prompt_text).strip()
+        # Fallback: translate the word alone without context.
+        fallback = [
+            {
+                "role": "user",
+                "content": f"把下面的英文翻译成简体中文，只输出译文，不要任何解释：\n\n{text}",
+            }
+        ]
+        translation = generate_messages(pipeline, tokenizer, fallback, 24).strip()
+        if not is_bad_word_result(translation):
+            return translation
+        return translation.splitlines()[0][:20]
+
+    messages = [
+        {
+            "role": "user",
+            "content": f"把下面的英文翻译成简体中文，只输出译文，不要任何解释：\n\n{text}",
+        }
+    ]
+    return generate_messages(pipeline, tokenizer, messages, MAX_NEW_TOKENS).strip()
 
 
 def main():

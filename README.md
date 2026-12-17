@@ -27,8 +27,8 @@ Open the URL, pick a book, read.
   (or another browser) returns to the same place.
 - **Selection translation** — select a word or passage in an English book to
   see a Simplified Chinese translation in a small popup. Selecting a word or
-  short phrase translates the whole sentence that contains it and bolds the
-  corresponding Chinese term. Powered locally by the bundled Hy-MT2 1.8B
+  short phrase uses the surrounding sentence as context to translate just that
+  word or phrase. Powered locally by the bundled Hy-MT2 1.8B
   OpenVINO INT4 model (no network calls). Can be turned off in Reading
   settings.
 

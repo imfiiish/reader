@@ -1601,10 +1601,7 @@ function escapeHtml(value) {
 }
 
 function renderTranslationHtml(value) {
-  let html = escapeHtml(value);
-  html = html.replace(/&lt;strong&gt;([\s\S]*?)&lt;\/strong&gt;/gi, '<strong>$1</strong>');
-  html = html.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
-  return html;
+  return escapeHtml(value);
 }
 
 const SENTENCE_ABBREVIATIONS = new Set([
@@ -1725,7 +1722,7 @@ function extractSentenceContext(doc, range, selectedText) {
     let end = Math.min(full.length, selEnd + 400);
 
     for (let i = selStart - 1; i >= Math.max(0, selStart - 800); i -= 1) {
-      if (full[i] === '\n') {
+      if (full[i] === '\n' || full[i] === ';') {
         start = i + 1;
         break;
       }
@@ -1739,7 +1736,7 @@ function extractSentenceContext(doc, range, selectedText) {
     }
 
     for (let i = selEnd; i < Math.min(full.length, selEnd + 800); i += 1) {
-      if (full[i] === '\n') {
+      if (full[i] === '\n' || full[i] === ';') {
         end = i;
         break;
       }
@@ -1798,8 +1795,11 @@ function showTranslation(text, rect, context = '', offset = null) {
         state.translateCache.delete(state.translateCache.keys().next().value);
       }
       state.translateCache.set(cacheKey, translation);
-      if (translation) els.translateResult.innerHTML = renderTranslationHtml(translation);
-      else els.translateResult.textContent = '未返回译文。';
+      if (translation) {
+        els.translateResult.innerHTML = renderTranslationHtml(translation);
+      } else {
+        els.translateResult.textContent = '未返回译文。';
+      }
       els.translateResult.className = 'translate-result';
       positionTranslatePop(rect);
     } catch {
