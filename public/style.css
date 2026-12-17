@@ -1590,6 +1590,11 @@ kbd {
   white-space: pre-wrap;
 }
 
+.translate-result strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
 .translate-result.loading,
 .translate-result.error {
   font-family: var(--ui-font);

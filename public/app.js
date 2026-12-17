@@ -1583,25 +1583,212 @@ function positionTranslatePop(rect) {
   pop.style.top = `${Math.round(y)}px`;
 }
 
-function showTranslation(text, rect) {
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => {
+    switch (char) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
+
+function renderTranslationHtml(value) {
+  let html = escapeHtml(value);
+  html = html.replace(/&lt;strong&gt;([\s\S]*?)&lt;\/strong&gt;/gi, '<strong>$1</strong>');
+  html = html.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>');
+  return html;
+}
+
+const SENTENCE_ABBREVIATIONS = new Set([
+  'mr',
+  'mrs',
+  'ms',
+  'dr',
+  'prof',
+  'sr',
+  'jr',
+  'st',
+  'vs',
+  'etc',
+  'e.g',
+  'i.e',
+  'no',
+  'fig',
+  'vol',
+  'ch',
+  'pp',
+  'p',
+]);
+
+function isAbbreviationDot(text, index) {
+  const before = text.slice(Math.max(0, index - 12), index);
+  const match = /([A-Za-z][A-Za-z.]*)$/.exec(before);
+  if (!match) return false;
+  const raw = match[1];
+  const token = raw.toLowerCase().replace(/\.+$/, '');
+  if (SENTENCE_ABBREVIATIONS.has(token)) return true;
+  if (/^[A-Z]$/.test(raw)) return true;
+  if (/^(?:[A-Za-z]\.)+[A-Za-z]$/.test(raw)) return true;
+  return false;
+}
+
+function isSentenceTerminator(text, index) {
+  const char = text[index];
+  if (char === '!' || char === '?') return true;
+  if (char !== '.') return false;
+  const prev = text[index - 1] || '';
+  const next = text[index + 1] || '';
+  if (/\d/.test(prev) && /\d/.test(next)) return false;
+  if (isAbbreviationDot(text, index)) return false;
+  return true;
+}
+
+function boundaryAfter(text, index) {
+  let cursor = index + 1;
+  while (cursor < text.length && /["'”’)\]]/.test(text[cursor])) cursor += 1;
+  if (cursor >= text.length || /\s/.test(text[cursor])) return cursor;
+  return -1;
+}
+
+function normalizeContextWithOffset(raw, offset) {
+  let out = '';
+  let outOffset = 0;
+  let found = false;
+  let i = 0;
+  while (i < raw.length) {
+    if (/\s/.test(raw[i])) {
+      const start = i;
+      while (i < raw.length && /\s/.test(raw[i])) i += 1;
+      if (!found && offset >= start && offset < i) {
+        outOffset = out.length;
+        found = true;
+      }
+      if (out.length && !out.endsWith(' ')) out += ' ';
+    } else {
+      if (!found && i === offset) {
+        outOffset = out.length;
+        found = true;
+      }
+      out += raw[i];
+      i += 1;
+    }
+  }
+  if (!found && offset >= raw.length) outOffset = out.length;
+  const leading = out.length - out.trimStart().length;
+  const context = out.trim();
+  return { context, offset: clamp(outOffset - leading, 0, context.length) };
+}
+
+function shouldUseContext(text) {
+  if (!text || text.length > 80) return false;
+  if (/[.!?。！？]/.test(text)) return false;
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.length <= 4;
+}
+
+function extractSentenceContext(doc, range, selectedText) {
+  let element = range.startContainer;
+  element = element.nodeType === 1 ? element : element.parentElement;
+  if (!element) return null;
+  const block =
+    element.closest?.(
+      'p, li, blockquote, td, th, dd, dt, figcaption, h1, h2, h3, h4, h5, h6, pre',
+    ) ||
+    element.closest?.('div, section, article') ||
+    doc.body;
+  if (!block) return null;
+  try {
+    const prefixRange = doc.createRange();
+    prefixRange.selectNodeContents(block);
+    prefixRange.setEnd(range.startContainer, range.startOffset);
+    const prefix = prefixRange.toString();
+
+    const suffixRange = doc.createRange();
+    suffixRange.selectNodeContents(block);
+    suffixRange.setStart(range.endContainer, range.endOffset);
+    const suffix = suffixRange.toString();
+
+    const selected = range.toString();
+    const full = prefix + selected + suffix;
+    const selStart = prefix.length;
+    const selEnd = selStart + selected.length;
+
+    let start = Math.max(0, selStart - 400);
+    let end = Math.min(full.length, selEnd + 400);
+
+    for (let i = selStart - 1; i >= Math.max(0, selStart - 800); i -= 1) {
+      if (full[i] === '\n') {
+        start = i + 1;
+        break;
+      }
+      if (/[.!?]/.test(full[i]) && isSentenceTerminator(full, i)) {
+        const boundary = boundaryAfter(full, i);
+        if (boundary !== -1 && boundary <= selStart) {
+          start = boundary;
+          break;
+        }
+      }
+    }
+
+    for (let i = selEnd; i < Math.min(full.length, selEnd + 800); i += 1) {
+      if (full[i] === '\n') {
+        end = i;
+        break;
+      }
+      if (/[.!?]/.test(full[i]) && isSentenceTerminator(full, i)) {
+        const boundary = boundaryAfter(full, i);
+        if (boundary !== -1) {
+          end = boundary;
+          break;
+        }
+      }
+    }
+
+    let rawSentence = full.slice(start, end);
+    const trimLeft = rawSentence.length - rawSentence.trimStart().length;
+    rawSentence = rawSentence.trim();
+    if (!rawSentence) return null;
+    const selectionOffset = selStart - start - trimLeft;
+    if (selectionOffset < 0 || selectionOffset > rawSentence.length) return null;
+    const normalized = normalizeContextWithOffset(rawSentence, selectionOffset);
+    if (!normalized.context || normalized.context.length > 1200) return null;
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
+function showTranslation(text, rect, context = '', offset = null) {
   const seq = ++state.translateSeq;
+  const cacheKey = context ? `${text}\u0000${context}\u0000${offset ?? ''}` : text;
   els.translateResult.textContent = '翻译中…';
   els.translateResult.className = 'translate-result loading';
   positionTranslatePop(rect);
 
-  const cached = state.translateCache.get(text);
+  const cached = state.translateCache.get(cacheKey);
   if (cached) {
-    els.translateResult.textContent = cached;
+    els.translateResult.innerHTML = renderTranslationHtml(cached);
     els.translateResult.className = 'translate-result';
+    positionTranslatePop(rect);
     return;
   }
 
   state.translateTimer = setTimeout(async () => {
     try {
+      const body = context ? { text, context } : { text };
+      if (context && offset != null) body.offset = offset;
       const response = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => ({}));
       if (seq !== state.translateSeq) return;
@@ -1610,8 +1797,9 @@ function showTranslation(text, rect) {
       if (state.translateCache.size > 300) {
         state.translateCache.delete(state.translateCache.keys().next().value);
       }
-      state.translateCache.set(text, translation);
-      els.translateResult.textContent = translation || '未返回译文。';
+      state.translateCache.set(cacheKey, translation);
+      if (translation) els.translateResult.innerHTML = renderTranslationHtml(translation);
+      else els.translateResult.textContent = '未返回译文。';
       els.translateResult.className = 'translate-result';
       positionTranslatePop(rect);
     } catch {
@@ -1646,16 +1834,29 @@ function handleSelectionTranslate() {
     toast(`Selection is too long to translate (max ${MAX_TRANSLATE_CHARS} characters).`);
     return;
   }
-  let rect;
+
+  let range = null;
+  let rect = null;
   try {
-    rect = selection.getRangeAt(0).getBoundingClientRect();
+    range = selection.getRangeAt(0);
+    rect = range.getBoundingClientRect();
   } catch {
     rect = null;
   }
   if (!rect || (!rect.width && !rect.height)) {
     rect = { left: 12, right: 220, top: 80, bottom: 104 };
   }
-  showTranslation(text, rect);
+
+  let context = '';
+  let offset = null;
+  if (range && shouldUseContext(text)) {
+    const info = extractSentenceContext(state.doc, range, text);
+    if (info) {
+      context = info.context;
+      offset = info.offset;
+    }
+  }
+  showTranslation(text, rect, context, offset);
 }
 
 function onContentMouseUp() {

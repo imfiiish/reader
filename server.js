@@ -6,7 +6,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { parseEpub, listZip, readZipEntry, extractZip } = require('./lib/epub');
-const { createTranslator, MAX_TEXT_LENGTH } = require('./lib/translate');
+const { createTranslator, MAX_TEXT_LENGTH, MAX_CONTEXT_LENGTH } = require('./lib/translate');
 
 const ROOT = __dirname;
 const BOOKS_DIR = process.env.BOOKS_DIR ? path.resolve(process.env.BOOKS_DIR) : path.join(ROOT, 'books');
@@ -629,8 +629,14 @@ async function handle(req, res) {
       json(res, 400, { error: `Text is too long (max ${MAX_TEXT_LENGTH} characters)` });
       return;
     }
+    const context = typeof payload.context === 'string' ? payload.context.trim() : '';
+    if (context.length > MAX_CONTEXT_LENGTH) {
+      json(res, 400, { error: `Context is too long (max ${MAX_CONTEXT_LENGTH} characters)` });
+      return;
+    }
+    const offset = Number.isFinite(payload.offset) ? Math.max(0, Math.trunc(payload.offset)) : null;
     try {
-      const result = await translator.translate(text);
+      const result = await translator.translate({ text, context, offset });
       json(res, 200, result);
     } catch (error) {
       console.error('[reader] translate:', error.message);
