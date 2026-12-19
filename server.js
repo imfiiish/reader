@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const os = require('node:os');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -738,12 +739,43 @@ server.on('error', (error) => {
   throw error;
 });
 
+function isPrivateIPv4(address) {
+  const parts = address.split('.').map(Number);
+  return (
+    parts[0] === 10 ||
+    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+    (parts[0] === 192 && parts[1] === 168)
+  );
+}
+
+function lanAddresses() {
+  const addresses = [];
+  for (const entries of Object.values(os.networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.family === 'IPv4' && !entry.internal) addresses.push(entry.address);
+    }
+  }
+  const unique = [...new Set(addresses)];
+  const privateAddresses = unique.filter(isPrivateIPv4);
+  return privateAddresses.length ? privateAddresses : unique;
+}
+
+function displayUrls() {
+  if (HOST !== '0.0.0.0' && HOST !== '::') {
+    const host = HOST.includes(':') ? `[${HOST}]` : HOST;
+    return [`http://${host}:${PORT}`];
+  }
+  const addresses = lanAddresses();
+  if (!addresses.length) return [`http://localhost:${PORT}`];
+  return addresses.map((address) => `http://${address}:${PORT}`);
+}
+
 scanLibrary()
   .catch((error) => console.error('[reader] library scan:', error.message))
   .finally(() => {
     server.listen(PORT, HOST, () => {
       const count = state.books.size;
-      console.log(`Reader is running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+      console.log(`Reader is running at ${displayUrls().join(', ')}`);
       console.log(`${count} book${count === 1 ? '' : 's'} in ${BOOKS_DIR}`);
     });
   });
