@@ -28,7 +28,7 @@ Open the URL, pick a book, read.
 - **Selection translation** — select a word or passage in an English book to
   see a Simplified Chinese translation in a small popup. Selecting a word or
   short phrase uses the surrounding sentence as context to translate just that
-  word or phrase. Powered locally by the bundled Hy-MT2 1.8B
+  word or phrase. Powered locally by the bundled Hy-MT3 1.8B
   OpenVINO INT4 model (no network calls). Can be turned off in Reading
   settings.
 
@@ -67,7 +67,7 @@ skipped and reported in the server log.
 | `BOOKS_DIR`    | `./books`      | Where EPUB files live                                |
 | `READER_CACHE` | `./.cache`     | Book extraction, cover, progress and translation cache |
 | `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai`             |
-| `TRANSLATE_MODEL` | `./models/Hy-MT2-1.8B-ov-int4` | OpenVINO translation model directory |
+| `TRANSLATE_MODEL` | `./models/Hy-MT3-1.8B-ov-int4` | OpenVINO translation model directory |
 | `TRANSLATE_DEVICE` | `GPU`     | OpenVINO device for translation (`GPU`, `CPU`, ...)  |
 
 For example, to read from a tablet on the same network:
@@ -120,12 +120,12 @@ server.js            HTTP server, library scan, EPUB API, static assets
 lib/xml.js           tiny XML parser
 lib/epub.js          EPUB archive reader (container, OPF, NCX, nav, cover)
 lib/translate.js     Node side of the translation worker + result cache
-lib/translate_worker.py  OpenVINO GenAI translation process (Hy-MT2)
+lib/translate_worker.py  OpenVINO GenAI translation process (Hy-MT3)
 public/index.html    app shell
 public/app.js        library, router, iframe reader, pagination, settings
 public/style.css     themes and responsive layout
 public/favicon.svg
 books/               your EPUB files
-models/              generated (ignored): Hy-MT2 OpenVINO model files
+models/              generated (ignored): Hy-MT3 OpenVINO model files
 .cache/              generated (ignored): extracted books, covers, progress, translations
 ```
