@@ -23,6 +23,7 @@ DEVICE = os.environ.get("TRANSLATE_DEVICE") or "GPU"
 CACHE_DIR = os.environ.get("TRANSLATE_CACHE_DIR") or ""
 
 MAX_NEW_TOKENS = 512
+IS_HY3 = "Hy-MT3" in MODEL_DIR or "hy-mt3" in MODEL_DIR.lower()
 
 
 def log(message):
@@ -219,16 +220,29 @@ def translate(pipeline, tokenizer, text, context, offset):
         if key in FUNCTION_WORDS:
             return FUNCTION_WORDS[key]
 
-        # Use the sentence/clause as context, but force a short Chinese gloss
-        # via assistant prefill and guard against sentence leaks.
-        messages = [
-            {
-                "role": "system",
-                "content": "你是一个英汉词典，根据语境只输出英文词语对应的中文词义，不要翻译整个句子。",
-            },
-            {"role": "user", "content": f"语境：{context}\n词语：{text}"},
-        ]
-        translation = generate_messages(pipeline, tokenizer, messages, 40, "中文词义：").strip()
+        # Hy-MT3 follows the "术语" (terminology) format more reliably, while
+        # Hy-MT2 works better with the dictionary prompt + assistant prefill.
+        if IS_HY3:
+            messages = [
+                {
+                    "role": "system",
+                    "content": "你是英汉词典。根据语境只输出所给术语的中文词义，不要翻译整句，不要输出句子或解释。",
+                },
+                {
+                    "role": "user",
+                    "content": f"语境：{context}\n术语：{text}\n术语的中文词义：",
+                },
+            ]
+            translation = generate_messages(pipeline, tokenizer, messages, 40).strip()
+        else:
+            messages = [
+                {
+                    "role": "system",
+                    "content": "你是一个英汉词典，根据语境只输出英文词语对应的中文词义，不要翻译整个句子。",
+                },
+                {"role": "user", "content": f"语境：{context}\n词语：{text}"},
+            ]
+            translation = generate_messages(pipeline, tokenizer, messages, 40, "中文词义：").strip()
         if not is_bad_word_result(translation):
             return translation
 
