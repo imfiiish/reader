@@ -28,20 +28,26 @@ Open the URL, pick a book, read.
 - **Selection translation** — select a word or passage in an English book to
   see a Simplified Chinese translation in a small popup. Selecting a word or
   short phrase uses the surrounding sentence as context to translate just that
-  word or phrase. Powered locally by the bundled Hy-MT3 1.8B
-  OpenVINO INT4 model (no network calls). Can be turned off in Reading
-  settings.
+  word or phrase. Powered locally by the Hy-MT3 1.8B OpenVINO model by default,
+  or a Hy-MT3 GGUF model on the GPU via llama.cpp Vulkan (no network calls).
+  Can be turned off in Reading settings.
 
-No accounts, no cloud, no build step, no npm dependencies. The only external
-program it needs is `unzip`.
+No accounts, no cloud, no build step, no npm dependencies. Apart from `unzip`,
+the optional llama.cpp GPU backend uses the prebuilt `llama-server` binary
+described below.
 
 ## Requirements
 
 - Node.js 18 or newer
 - `unzip` available on `PATH` (preinstalled on most Linux/macOS systems)
-- For selection translation: Python with `openvino_genai` available. By default
-  the reader looks for `./.venv-openvino/bin/python`, then
-  `../llm/.venv-openvino/bin/python`, then `python3`.
+- For selection translation with the default OpenVINO backend: Python with
+  `openvino_genai` (looked up via `./.venv-openvino`,
+  `../llm/.venv-openvino`, `.venv`, or `python3`) and the model directory
+  `./models/Hy-MT3-1.8B-ov-int4`.
+- For the GPU backend: set `TRANSLATE_MODEL` to the Hy-MT3 GGUF file
+  (`./models/Hy-MT3-1.8B-Q4_K_M.gguf`) and install `./models/llama.cpp/llama-server`.
+  Run `bash scripts/setup-llama.sh` to download the pinned llama.cpp Vulkan
+  build (the model file is not downloaded by the script).
 
 ## Books
 
@@ -66,9 +72,11 @@ skipped and reported in the server log.
 | `HOST`         | `0.0.0.0`      | Bind address (`127.0.0.1` for local only)           |
 | `BOOKS_DIR`    | `./books`      | Where EPUB files live                                |
 | `READER_CACHE` | `./.cache`     | Book extraction, cover, progress and translation cache |
-| `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai`             |
-| `TRANSLATE_MODEL` | `./models/Hy-MT3-1.8B-ov-int4` | OpenVINO translation model directory |
-| `TRANSLATE_DEVICE` | `GPU`     | OpenVINO device for translation (`GPU`, `CPU`, ...)  |
+| `TRANSLATE_MODEL` | `./models/Hy-MT3-1.8B-ov-int4` | Hy-MT3 OpenVINO model directory, or a `.gguf` file for llama.cpp GPU |
+| `TRANSLATE_DEVICE` | `GPU`     | llama.cpp device: `GPU` auto-picks the best Vulkan GPU, or use `Vulkan0`, `Vulkan1`, `CPU`, ... |
+| `TRANSLATE_LLAMA_SERVER` | `./models/llama.cpp/llama-server` | Path to the llama.cpp `llama-server` binary |
+| `TRANSLATE_CONTEXT_SIZE` | `4096` | llama.cpp context size |
+| `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai` (OpenVINO backend) |
 
 For example, to restrict access to this machine only:
 
@@ -90,10 +98,12 @@ HOST=127.0.0.1 npm start
   a chapter plus a ratio, and overall progress is weighted by chapter size.
 - EPUB JavaScript is blocked by the iframe’s sandbox. Book CSS and images are
   allowed.
-- Selection translation is handled by `POST /api/translate`. On the first
-  request the server lazily starts `lib/translate_worker.py` as a long-lived
-  child process, which loads the OpenVINO model once and reuses it. Results are
-  cached in `.cache/translations.json`.
+- Selection translation is handled by `POST /api/translate`. For the default
+  OpenVINO model directory, the server lazily starts `lib/translate_worker.py`
+  with `openvino_genai` and reuses it. When `TRANSLATE_MODEL` points to a
+  `.gguf` file, it starts `llama-server` as a long-lived child process and
+  loads the model once on the Vulkan GPU. Results are cached in
+  `.cache/translations.json`.
 
 Progress lives in `.cache/progress.json` (server) and `localStorage` (browser);
 the newest of the two wins. Remove `.cache/` to start with a clean slate.
@@ -119,13 +129,15 @@ the newest of the two wins. Remove `.cache/` to start with a clean slate.
 server.js            HTTP server, library scan, EPUB API, static assets
 lib/xml.js           tiny XML parser
 lib/epub.js          EPUB archive reader (container, OPF, NCX, nav, cover)
-lib/translate.js     Node side of the translation worker + result cache
-lib/translate_worker.py  OpenVINO GenAI translation process (Hy-MT3)
+lib/translate.js     Node side of the translation cache + backend selection
+lib/translate_worker.py  OpenVINO GenAI translation process (default backend)
+lib/llama.js         llama.cpp llama-server process (Hy-MT3 on Vulkan GPU)
 public/index.html    app shell
 public/app.js        library, router, iframe reader, pagination, settings
 public/style.css     themes and responsive layout
 public/favicon.svg
 books/               your EPUB files
-models/              generated (ignored): Hy-MT3 OpenVINO model files
+models/              generated (ignored): Hy-MT3 OpenVINO/GGUF models and llama.cpp Vulkan binaries
+scripts/setup-llama.sh  download llama.cpp Vulkan binaries into models/llama.cpp
 .cache/              generated (ignored): extracted books, covers, progress, translations
 ```
