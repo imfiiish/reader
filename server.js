@@ -18,7 +18,7 @@ const LIBRARY_CACHE_FILE = path.join(CACHE_DIR, 'library.json');
 const PROGRESS_FILE = path.join(CACHE_DIR, 'progress.json');
 const LIBRARY_CACHE_VERSION = 3;
 const PORT = Number(process.env.PORT || 4173);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 
 const translator = createTranslator({ root: ROOT, cacheDir: CACHE_DIR, env: process.env });
 

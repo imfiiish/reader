@@ -5,7 +5,7 @@ run one command, and read them in the browser.
 
 ```bash
 npm start
-# Reader is running at http://127.0.0.1:4173
+# Reader is running at http://0.0.0.0:4173
 ```
 
 Open the URL, pick a book, read.
@@ -63,17 +63,17 @@ skipped and reported in the server log.
 | Variable       | Default        | Meaning                                              |
 | -------------- | -------------- | ---------------------------------------------------- |
 | `PORT`         | `4173`         | HTTP port                                            |
-| `HOST`         | `127.0.0.1`    | Bind address (`0.0.0.0` to read from other devices)  |
+| `HOST`         | `0.0.0.0`      | Bind address (`127.0.0.1` for local only)           |
 | `BOOKS_DIR`    | `./books`      | Where EPUB files live                                |
 | `READER_CACHE` | `./.cache`     | Book extraction, cover, progress and translation cache |
 | `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai`             |
 | `TRANSLATE_MODEL` | `./models/Hy-MT3-1.8B-ov-int4` | OpenVINO translation model directory |
 | `TRANSLATE_DEVICE` | `GPU`     | OpenVINO device for translation (`GPU`, `CPU`, ...)  |
 
-For example, to read from a tablet on the same network:
+For example, to restrict access to this machine only:
 
 ```bash
-HOST=0.0.0.0 npm start
+HOST=127.0.0.1 npm start
 ```
 
 ## How it works
