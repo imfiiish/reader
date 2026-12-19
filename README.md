@@ -44,7 +44,7 @@ described below.
   `openvino_genai` (looked up via `./.venv-openvino`,
   `../llm/.venv-openvino`, `.venv`, or `python3`) and the model directory
   `./models/Hy-MT3-1.8B-ov-int4`.
-- For the GPU backend: set `TRANSLATE_MODEL` to the Hy-MT3 GGUF file
+- For the GPU backend: select the `hy-mt3-gguf` model in `config.json`
   (`./models/Hy-MT3-1.8B-Q4_K_M.gguf`) and install `./models/llama.cpp/llama-server`.
   Run `bash scripts/setup-llama.sh` to download the pinned llama.cpp Vulkan
   build (the model file is not downloaded by the script).
@@ -66,15 +66,44 @@ skipped and reported in the server log.
 
 ## Configuration
 
+Models are selected in `config.json` (override the path with `READER_CONFIG`).
+Pick the model name in `translation.active`:
+
+```json
+{
+  "translation": {
+    "active": "hy-mt3-gguf",
+    "models": {
+      "hy-mt3-gguf": {
+        "path": "models/Hy-MT3-1.8B-Q4_K_M.gguf",
+        "device": "GPU",
+        "contextSize": 4096,
+        "llamaServer": "models/llama.cpp/llama-server"
+      },
+      "hy-mt3-openvino": {
+        "path": "models/Hy-MT3-1.8B-ov-int4",
+        "device": "GPU"
+      }
+    }
+  }
+}
+```
+
+A `.gguf` path uses the llama.cpp backend; a directory uses the OpenVINO
+backend. Add as many named models as you like under `translation.models`.
+
+Environment variables still work and take precedence over `config.json`:
+
 | Variable       | Default        | Meaning                                              |
 | -------------- | -------------- | ---------------------------------------------------- |
 | `PORT`         | `4173`         | HTTP port                                            |
 | `HOST`         | `0.0.0.0`      | Bind address (`127.0.0.1` for local only)           |
 | `BOOKS_DIR`    | `./books`      | Where EPUB files live                                |
 | `READER_CACHE` | `./.cache`     | Book extraction, cover, progress and translation cache |
-| `TRANSLATE_MODEL` | `./models/Hy-MT3-1.8B-ov-int4` | Hy-MT3 OpenVINO model directory, or a `.gguf` file for llama.cpp GPU |
-| `TRANSLATE_DEVICE` | `GPU`     | llama.cpp device: `GPU` auto-picks the best Vulkan GPU, or use `Vulkan0`, `Vulkan1`, `CPU`, ... |
-| `TRANSLATE_LLAMA_SERVER` | `./models/llama.cpp/llama-server` | Path to the llama.cpp `llama-server` binary |
+| `READER_CONFIG` | `./config.json` | Path to the model configuration file               |
+| `TRANSLATE_MODEL` | from `config.json` | Hy-MT3 OpenVINO model directory, or a `.gguf` file for llama.cpp GPU |
+| `TRANSLATE_DEVICE` | `GPU`     | llama.cpp/OpenVINO device: `GPU` auto-picks, or use `Vulkan0`, `Vulkan1`, `CPU`, ... |
+| `TRANSLATE_LLAMA_SERVER` | from `config.json` | Path to the llama.cpp `llama-server` binary |
 | `TRANSLATE_CONTEXT_SIZE` | `4096` | llama.cpp context size |
 | `TRANSLATE_PYTHON` | auto       | Python interpreter with `openvino_genai` (OpenVINO backend) |
 
@@ -129,6 +158,7 @@ the newest of the two wins. Remove `.cache/` to start with a clean slate.
 server.js            HTTP server, library scan, EPUB API, static assets
 lib/xml.js           tiny XML parser
 lib/epub.js          EPUB archive reader (container, OPF, NCX, nav, cover)
+lib/config.js        Loads config.json and selects the translation model
 lib/translate.js     Node side of the translation cache + backend selection
 lib/translate_worker.py  OpenVINO GenAI translation process (default backend)
 lib/llama.js         llama.cpp llama-server process (Hy-MT3 on Vulkan GPU)
@@ -136,6 +166,7 @@ public/index.html    app shell
 public/app.js        library, router, iframe reader, pagination, settings
 public/style.css     themes and responsive layout
 public/favicon.svg
+config.json          Selects the active translation model and its options
 books/               your EPUB files
 models/              generated (ignored): Hy-MT3 OpenVINO/GGUF models and llama.cpp Vulkan binaries
 scripts/setup-llama.sh  download llama.cpp Vulkan binaries into models/llama.cpp
