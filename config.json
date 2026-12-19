@@ -1,6 +1,6 @@
 {
   "translation": {
-    "active": "hy-mt3-gguf",
+    "active": "hy-mt3-openvino",
     "models": {
       "hy-mt3-gguf": {
         "path": "models/Hy-MT3-1.8B-Q4_K_M.gguf",
@@ -10,6 +10,10 @@
       },
       "hy-mt3-openvino": {
         "path": "models/Hy-MT3-1.8B-ov-int4",
+        "device": "GPU"
+      },
+      "hy-mt2-openvino": {
+        "path": "models/Hy-MT2-1.8B-ov-int4",
         "device": "GPU"
       }
     }

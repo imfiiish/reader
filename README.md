@@ -72,7 +72,7 @@ Pick the model name in `translation.active`:
 ```json
 {
   "translation": {
-    "active": "hy-mt3-gguf",
+    "active": "hy-mt3-openvino",
     "models": {
       "hy-mt3-gguf": {
         "path": "models/Hy-MT3-1.8B-Q4_K_M.gguf",
